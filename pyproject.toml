@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pro-ledin-docling-ebook"
+version = "0.1.0"
+description = "Docling backend extension for EPUB, FB2, MOBI, AZW, and AZW3 ebooks."
+readme = "README.md"
+requires-python = ">=3.10,<4"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "mxl" }]
+keywords = ["docling", "ebook", "epub", "fb2", "mobi", "azw3", "markdown"]
+dependencies = [
+    "docling-slim>=2.121,<3",
+    "pillow>=10",
+    "pro-ledin-ebook-import>=0.3,<0.4",
+]
+
+[project.optional-dependencies]
+dev = ["hypothesis>=6", "jsonschema>=4.25,<5", "pytest>=8", "pytest-cov>=6"]
+
+[project.scripts]
+docling-ebook = "pro.ledin.docling_ebook.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/ledin-pro/docling-ebook"
+Repository = "https://github.com/ledin-pro/docling-ebook"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pro"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/pro", "tests", "schemas", "evals", "skills/docling-ebook/SKILL.md", "README.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = ["external: requires real mobitool and Calibre executables"]

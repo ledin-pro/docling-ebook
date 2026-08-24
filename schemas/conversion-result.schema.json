@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["dry_run", "results"],
+  "properties": {
+    "dry_run": {"type": "boolean"},
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "format", "title", "warnings"],
+        "properties": {
+          "source": {"type": "string"},
+          "output": {"type": "string"},
+          "format": {"enum": ["epub", "fb2", "mobi", "azw", "azw3"]},
+          "title": {"type": "string"},
+          "chapters": {"type": "integer", "minimum": 0},
+          "warnings": {"type": "array", "items": {"type": "string"}},
+          "conversion": {"type": ["object", "null"]},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

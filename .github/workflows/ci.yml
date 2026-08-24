@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: uv run --extra dev pytest -q -m "not external" -W error::DeprecationWarning
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          python-version: "3.12"
+      - run: uv run --extra dev pytest -q -m "not external" -W error::DeprecationWarning --cov=pro.ledin.docling_ebook --cov-branch --cov-report=json
+      - run: uv run python scripts/check_coverage.py coverage.json
+
+  external-mobi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y calibre libmobi-tools
+      - run: ebook-convert --version && mobitool -v
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          python-version: "3.12"
+      - env:
+          DOCLING_EBOOK_EXTERNAL_TESTS: "1"
+        run: uv run --extra dev pytest -q tests/test_real_mobi_tools.py
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.0.1
+        with:
+          python-version: "3.12"
+      - run: uv build
+      - run: uv run --isolated --no-project --with dist/pro_ledin_docling_ebook-0.1.0-py3-none-any.whl docling-ebook --help
+      - run: tar -tf dist/pro_ledin_docling_ebook-0.1.0.tar.gz && unzip -l dist/pro_ledin_docling_ebook-0.1.0-py3-none-any.whl

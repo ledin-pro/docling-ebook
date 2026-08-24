@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["package_version", "ebook_import_version", "docling_version", "supported_formats", "mobi_backends", "auto_mobi_backend", "pillow_extensions", "stock_docling_cli_supports_external_ebook_formats"],
+  "properties": {
+    "package_version": {"type": "string"},
+    "ebook_import_version": {"type": "string"},
+    "docling_version": {"type": "string"},
+    "supported_formats": {"type": "array", "items": {"type": "string"}},
+    "mobi_backends": {"type": "object"},
+    "auto_mobi_backend": {"enum": ["", "mobitool", "calibre"]},
+    "pillow_extensions": {"type": "array", "items": {"type": "string"}},
+    "stock_docling_cli_supports_external_ebook_formats": {"const": false}
+  },
+  "additionalProperties": false
+}
