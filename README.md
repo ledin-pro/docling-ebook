@@ -19,8 +19,8 @@ pip install pro-ledin-docling-ebook
 ```
 
 The package uses the official `docling-slim` distribution because ebook
-conversion needs the Docling document model and simple pipeline, not PDF layout,
-OCR, or VLM models.
+conversion needs the Docling document model and backend contracts, not PDF
+layout, OCR, or VLM models.
 
 EPUB and FB2 work immediately. DRM-free MOBI/AZW/AZW3 require one external
 converter. `mobitool` is preferred; Calibre is the fallback:
@@ -137,9 +137,9 @@ docling --from fb2 book.fb2
 ```
 
 Native support for that syntax requires new `InputFormat` and CLI mappings in
-Docling upstream. This extension uses only public `InputDocument`,
-`DeclarativeDocumentBackend`, and `SimplePipeline` APIs and does not call private
-Docling methods or model pipelines. The converter invokes the public
+Docling upstream. This extension uses only public `InputDocument` and
+`DeclarativeDocumentBackend` APIs and does not call private Docling methods or
+model pipelines. The converter invokes the public
 `DeclarativeDocumentBackend.convert()` contract directly, so `docling-slim`
 does not pull PDF/OCR/VLM dependencies.
 
