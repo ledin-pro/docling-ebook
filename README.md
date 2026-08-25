@@ -16,6 +16,7 @@ HTML.
 
 ```bash
 pip install pro-ledin-docling-ebook
+pip install 'pro-ledin-docling-ebook[ocr]'  # optional pro-ledin-ocr adapter
 ```
 
 The package uses the official `docling-slim` distribution because ebook
@@ -23,7 +24,8 @@ conversion needs the Docling document model and backend contracts, not PDF
 layout, OCR, or VLM models.
 
 EPUB and FB2 work immediately. DRM-free MOBI/AZW/AZW3 require one external
-converter. `mobitool` is preferred; Calibre is the fallback:
+converter. `mobitool` is preferred; Calibre is the fallback. Every conversion
+must explicitly choose an image policy:
 
 ```bash
 brew install libmobi
@@ -39,30 +41,55 @@ docling-ebook doctor --json
 ## CLI
 
 ```bash
-docling-ebook book.fb2 --to md --output-dir ./out
-docling-ebook book.mobi --to json --output-dir ./out
-docling-ebook one.epub two.azw3 --to html --output-dir ./out
+docling-ebook book.fb2 --images skip --to md --output-dir ./out
+docling-ebook book.mobi --images referenced --to json --output-dir ./out
+docling-ebook one.epub two.azw3 --images referenced --to html --output-dir ./out
 ```
 
 Preview parsing without writing outputs:
 
 ```bash
-docling-ebook book.fb2 --dry-run
+docling-ebook book.fb2 --images referenced --dry-run
 ```
 
-Source image policy:
+Image policies:
 
 ```bash
-docling-ebook book.fb2 --images import
 docling-ebook book.fb2 --images skip
+docling-ebook book.fb2 --images referenced
+docling-ebook book.fb2 --images ocr \
+  --ocr-prompt "Read all visible text faithfully and preserve table structure"
 ```
 
-Docling export image mode:
+`referenced` writes the original images to `<stem>_artifacts/` and uses relative
+links in Markdown, JSON, and HTML. `skip` imports no source image assets and
+emits no picture items.
+
+OCR requires a prompt and replaces every picture, including the cover, with
+text in a checkpointed `DoclingDocument`. The default adapter uses an
+OpenAI-compatible vision endpoint through `pro-ledin-ocr`:
 
 ```bash
-docling-ebook book.fb2 --to md --image-mode placeholder
-docling-ebook book.fb2 --to md --image-mode embedded
-docling-ebook book.fb2 --to md --image-mode referenced
+export OCR_VISION_API_URL="http://127.0.0.1:8000/v1"
+export OCR_VISION_API_KEY="local-key"
+export OCR_VISION_MODEL="my-vision-model"
+docling-ebook book.fb2 --images ocr \
+  --ocr-prompt-file prompt.txt \
+  --ocr-timeout 300 \
+  --ocr-max-attempts 3
+```
+
+The default checkpoint is `./out/book.json`. Override it with
+`--ocr-checkpoint`; use `--restart-ocr` after changing the source, prompt, or
+callback configuration.
+
+Use a custom trusted callback factory without changing the package:
+
+```bash
+docling-ebook book.fb2 --images ocr \
+  --ocr-prompt "Read visible text" \
+  --ocr-callback my_callback:factory \
+  --ocr-callback-config callback.json
 ```
 
 MOBI backend selection:
@@ -86,13 +113,27 @@ docling-ebook book.fb2 --footnote-mode inline --to md
 from pro.ledin.docling_ebook import EbookConverter
 
 result = EbookConverter(
-    image_mode="import",
+    source_image_mode="import",
     mobi_backend="auto",
 ).convert("book.fb2")
 
 document = result.document
-result.save_as_markdown("book.md", image_mode="embedded")
+result.save_as_markdown("book.md")
 document.save_as_json("book.json")
+```
+
+OCR is available through the public transformer and a caller-supplied callback:
+
+```python
+from pro.ledin.docling_ebook import transform_pictures_with_ocr
+
+transformed = transform_pictures_with_ocr(
+    result,
+    callback=my_callback,
+    prompt="Read visible text faithfully",
+    checkpoint="book.json",
+)
+transformed.document.save_as_html("book.html")
 ```
 
 Streams require a filename so the ebook format can be detected:
@@ -115,12 +156,12 @@ The backend maps the typed `pro-ledin-ebook-import` model directly into
 - mixed emphasis, bold, strike, links, code, subscript, and superscript
 - epigraphs, citations, poems, stanzas, and verse lines
 - tables with row/column spans
-- content and cover pictures
+- content and cover pictures, or OCR text replacements
 - footnote references and definitions
 - ordered and unordered lists
 
-Warnings and MOBI converter provenance remain available on
-`EbookConversionResult` instead of being inserted into book text.
+Warnings, OCR checkpoint status, and MOBI converter provenance remain available
+in the conversion result instead of being inserted into book text.
 
 ## Docling extension boundary
 
@@ -141,7 +182,8 @@ Docling upstream. This extension uses only public `InputDocument` and
 `DeclarativeDocumentBackend` APIs and does not call private Docling methods or
 model pipelines. The converter invokes the public
 `DeclarativeDocumentBackend.convert()` contract directly, so `docling-slim`
-does not pull PDF/OCR/VLM dependencies.
+does not pull PDF/OCR/VLM dependencies. OCR is an explicit optional integration
+and is not enabled by ordinary conversion.
 
 An alternative commercial project, `aspose-words-docling`, supports some ebook
 formats through Aspose.Words. This package instead uses the open
@@ -152,7 +194,7 @@ formats through Aspose.Words. This package instead uses the open
 - FB2 XML rejects DTD and entity expansion.
 - FB2.ZIP/FBZ archives enforce path, size, member-count, and compression limits.
 - External converters run without a shell in temporary directories.
-- Remote Docling services and external model plugins remain disabled.
+- Ordinary conversion does not contact remote Docling services or load external model plugins; prompt-driven OCR is an explicit opt-in callback.
 - The package never removes DRM and rejects encrypted books.
 - KFX, AZW4 Print Replica, and PRC are unsupported.
 

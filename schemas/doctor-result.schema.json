@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": ["package_version", "ebook_import_version", "docling_version", "supported_formats", "mobi_backends", "auto_mobi_backend", "pillow_extensions", "stock_docling_cli_supports_external_ebook_formats"],
+  "required": ["package_version", "ebook_import_version", "docling_version", "supported_formats", "mobi_backends", "auto_mobi_backend", "pillow_extensions", "stock_docling_cli_supports_external_ebook_formats", "ocr"],
   "properties": {
     "package_version": {"type": "string"},
     "ebook_import_version": {"type": "string"},
@@ -10,7 +10,21 @@
     "mobi_backends": {"type": "object"},
     "auto_mobi_backend": {"enum": ["", "mobitool", "calibre"]},
     "pillow_extensions": {"type": "array", "items": {"type": "string"}},
-    "stock_docling_cli_supports_external_ebook_formats": {"const": false}
+    "stock_docling_cli_supports_external_ebook_formats": {"const": false},
+    "ocr": {
+      "type": "object",
+      "required": ["extra_available", "provider_version", "vision_api_url_configured", "vision_api_key_configured", "vision_model_configured", "default_timeout", "default_max_attempts"],
+      "properties": {
+        "extra_available": {"type": "boolean"},
+        "provider_version": {"type": "string"},
+        "vision_api_url_configured": {"type": "boolean"},
+        "vision_api_key_configured": {"type": "boolean"},
+        "vision_model_configured": {"type": "boolean"},
+        "default_timeout": {"type": "number", "exclusiveMinimum": 0},
+        "default_max_attempts": {"type": "integer", "minimum": 1}
+      },
+      "additionalProperties": false
+    }
   },
   "additionalProperties": false
 }

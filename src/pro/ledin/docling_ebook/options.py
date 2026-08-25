@@ -9,7 +9,7 @@ from pydantic import ConfigDict, Field
 class EbookBackendOptions(DeclarativeBackendOptions):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    image_mode: Literal["import", "skip"] = "import"
+    source_image_mode: Literal["import", "skip"] = "import"
     mobi_backend: Literal["auto", "mobitool", "calibre"] = "auto"
     include_cover: bool = True
     include_metadata: bool = True

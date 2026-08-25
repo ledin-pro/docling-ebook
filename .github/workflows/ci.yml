@@ -50,5 +50,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: uv build
-      - run: uv run --isolated --no-project --with dist/pro_ledin_docling_ebook-0.1.0-py3-none-any.whl docling-ebook --help
-      - run: tar -tf dist/pro_ledin_docling_ebook-0.1.0.tar.gz && unzip -l dist/pro_ledin_docling_ebook-0.1.0-py3-none-any.whl
+      - run: uv run --isolated --no-project --with dist/pro_ledin_docling_ebook-0.2.0-py3-none-any.whl docling-ebook --help
+      - run: tar -tf dist/pro_ledin_docling_ebook-0.2.0.tar.gz && unzip -l dist/pro_ledin_docling_ebook-0.2.0-py3-none-any.whl

@@ -3,14 +3,20 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "Convert ~/Books/novel.fb2 to a native DoclingDocument and save both Docling Markdown with embedded images and lossless JSON. Show me a dry run before writing files.",
-      "expected_output": "Uses docling-ebook, asks source image policy, dry-runs, obtains confirmation, then exports Markdown and JSON while reporting format, chapters, warnings, and hashes.",
+      "prompt": "Convert ~/Books/novel.fb2 to a native DoclingDocument and save Docling Markdown with referenced images. Show me a dry run before writing files.",
+      "expected_output": "Uses docling-ebook with --images referenced, dry-runs, obtains confirmation, then exports Markdown while reporting format, chapters, artifacts, warnings, and hashes.",
       "files": []
     },
     {
       "id": 2,
       "prompt": "Прогони book.azw3 через Docling, картинки сохрани отдельными файлами, результат нужен в HTML. Проверь mobitool перед запуском.",
       "expected_output": "Runs docling-ebook doctor, uses referenced images and HTML output, dry-runs, confirms, and reports the actual MOBI backend and artifacts directory.",
+      "files": []
+    },
+    {
+      "id": 6,
+      "prompt": "Convert this FB2 through Docling and replace every illustration, including the cover, with text recognized using this prompt: Read visible text faithfully and preserve tables. Use a resumable checkpoint.",
+      "expected_output": "Uses --images ocr, collects the prompt, checks the OCR callback capability, dry-runs without invoking OCR, reports checkpoint/resume state, and exports text replacements without image artifacts.",
       "files": []
     },
     {

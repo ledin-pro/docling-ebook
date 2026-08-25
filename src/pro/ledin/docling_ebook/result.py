@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from dataclasses import field
-import base64
 import re
 from pathlib import Path
 from typing import Any
@@ -25,7 +24,24 @@ class EbookConversionResult:
     sha256: str
     parsed_book: ParsedBook = field(repr=False)
 
-    def export_to_markdown(self, *, image_mode: str = "placeholder", artifacts_dir: Path | None = None) -> str:
+    def export_to_markdown(self) -> str:
+        return IMAGE_PATTERN.sub("", self._source_markdown())
+
+    def export_referenced_markdown(self, artifacts_dir: Path) -> str:
+        artifacts_dir.mkdir(parents=True, exist_ok=True)
+        markdown = self._source_markdown()
+
+        def replace_image(match: re.Match[str]) -> str:
+            alt, filename = match.groups()
+            asset = next((item for item in self.parsed_book.assets.values() if item.filename == filename), None)
+            if asset is None:
+                return ""
+            (artifacts_dir / asset.filename).write_bytes(asset.data)
+            return f"![{alt}]({artifacts_dir.name}/{asset.filename})"
+
+        return IMAGE_PATTERN.sub(replace_image, markdown)
+
+    def _source_markdown(self) -> str:
         title = self.metadata.get("title") or (self.source.stem if self.source else "Book")
         parts = [f"# {title}"]
         for chapter in self.parsed_book.chapters:
@@ -36,29 +52,15 @@ class EbookConversionResult:
                 flags=re.MULTILINE,
             )
             parts.extend([f"## {chapter.title}", content])
-        markdown = "\n\n".join(part for part in parts if part).strip() + "\n"
+        return "\n\n".join(part for part in parts if part).strip() + "\n"
 
-        def replace_image(match: re.Match[str]) -> str:
-            alt, filename = match.groups()
-            asset = next((item for item in self.parsed_book.assets.values() if item.filename == filename), None)
-            if asset is None or image_mode == "placeholder":
-                return "<!-- image -->"
-            if image_mode == "embedded":
-                encoded = base64.b64encode(asset.data).decode("ascii")
-                return f"![{alt}](data:{asset.media_type};base64,{encoded})"
-            if image_mode == "referenced":
-                if artifacts_dir is None:
-                    raise ValueError("artifacts_dir is required for referenced images")
-                artifacts_dir.mkdir(parents=True, exist_ok=True)
-                (artifacts_dir / asset.filename).write_bytes(asset.data)
-                return f"![{alt}]({artifacts_dir.name}/{asset.filename})"
-            raise ValueError(f"Unsupported image mode: {image_mode}")
-
-        return IMAGE_PATTERN.sub(replace_image, markdown)
-
-    def save_as_markdown(self, path: str | Path, *, image_mode: str = "placeholder", artifacts_dir: Path | None = None) -> None:
+    def save_as_markdown(self, path: str | Path) -> None:
         output = Path(path)
         output.parent.mkdir(parents=True, exist_ok=True)
-        if image_mode == "referenced" and artifacts_dir is None:
-            artifacts_dir = output.parent / f"{output.stem}_artifacts"
-        output.write_text(self.export_to_markdown(image_mode=image_mode, artifacts_dir=artifacts_dir), encoding="utf-8")
+        output.write_text(self.export_to_markdown(), encoding="utf-8")
+
+    def save_as_referenced_markdown(self, path: str | Path, *, artifacts_dir: Path | None = None) -> None:
+        output = Path(path)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        resolved_artifacts = artifacts_dir or output.parent / f"{output.stem}_artifacts"
+        output.write_text(self.export_referenced_markdown(resolved_artifacts), encoding="utf-8")

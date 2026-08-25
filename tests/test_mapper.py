@@ -37,7 +37,7 @@ from pro.ledin.ebook_import import (
     Verse,
 )
 
-from pro.ledin.docling_ebook.mapper import _href, to_docling_document
+from pro.ledin.docling_ebook.mapper import DoclingMapper, _href, to_docling_document
 
 from .helpers import png_bytes
 
@@ -122,16 +122,15 @@ def test_result_markdown_image_modes(tmp_path) -> None:
     book = rich_book()
     document, _ = to_docling_document(book, "book.fb2", 1)
     result = EbookConversionResult(document, None, "fb2", book.metadata, (), None, "0" * 64, book)
-    assert "<!-- image -->" in result.export_to_markdown()
-    assert "data:image/png;base64," in result.export_to_markdown(image_mode="embedded")
+    assert "<!-- image -->" not in result.export_to_markdown()
     artifacts = tmp_path / "assets"
-    markdown = result.export_to_markdown(image_mode="referenced", artifacts_dir=artifacts)
+    markdown = result.export_referenced_markdown(artifacts)
     assert "assets/cover.png" in markdown
     assert (artifacts / "cover.png").is_file()
-    with pytest.raises(ValueError, match="artifacts_dir"):
-        result.export_to_markdown(image_mode="referenced")
-    with pytest.raises(ValueError, match="Unsupported"):
-        result.export_to_markdown(image_mode="other")
+    result.save_as_markdown(tmp_path / "plain.md")
+    result.save_as_referenced_markdown(tmp_path / "referenced.md")
+    assert (tmp_path / "plain.md").is_file()
+    assert (tmp_path / "referenced_artifacts" / "cover.png").is_file()
 
 
 def test_mapper_missing_asset_and_optional_metadata_cover() -> None:
@@ -163,3 +162,20 @@ def test_mapper_empty_optional_branches_and_href() -> None:
     assert _href("") is None
     assert str(_href("relative/path")) == "relative/path"
     assert _href("https://example.com") is not None
+
+
+def test_plain_inline_serialization() -> None:
+    nodes = (
+        Text("text"),
+        InlineCode("code"),
+        FootnoteRef("note", "note"),
+        HardBreak(),
+        ImageInline("cover", "cover.png", "alt"),
+        Strong((Text("strong"),)),
+        Emphasis((Text("emphasis"),)),
+        Strike((Text("strike"),)),
+        Subscript((Text("sub"),)),
+        Superscript((Text("super"),)),
+        Link((Text("link"),), "target"),
+    )
+    assert DoclingMapper._plain(nodes) == "textcode[^note]\naltstrongemphasisstrikesubsuperlink"

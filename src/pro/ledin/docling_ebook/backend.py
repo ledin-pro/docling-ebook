@@ -25,7 +25,7 @@ class EbookDocumentBackend(DeclarativeDocumentBackend):
         try:
             if self.parsed_book is None:
                 source = self._source_path(path_or_stream)
-                self.parsed_book = parse_book(source, image_mode=resolved_options.image_mode, mobi_backend=resolved_options.mobi_backend)
+                self.parsed_book = parse_book(source, image_mode=resolved_options.source_image_mode, mobi_backend=resolved_options.mobi_backend)
         except Exception:
             self.valid = False
             self.unload()

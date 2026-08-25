@@ -29,7 +29,7 @@ def test_fb2_converts_to_native_docling_document(tmp_path: Path) -> None:
     assert "[^n1]" in markdown
     assert "[^n1]: Footnote text." in markdown
     assert "Line one" in markdown and "Line two" in markdown
-    faithful = result.export_to_markdown(image_mode="embedded")
+    faithful = result.export_to_markdown()
     assert "> Quote" in faithful
     assert "Hello **bold** [^n1]." in faithful
     assert "&gt;" not in faithful
@@ -48,5 +48,5 @@ def test_epub_and_stream_conversion(tmp_path: Path) -> None:
 def test_skip_images_produces_no_pictures(tmp_path: Path) -> None:
     source = tmp_path / "book.fb2"
     make_fb2(source)
-    result = EbookConverter(image_mode="skip").convert(source)
+    result = EbookConverter(source_image_mode="skip").convert(source)
     assert not result.document.pictures

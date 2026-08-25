@@ -18,9 +18,9 @@ from .result import EbookConversionResult
 
 
 class EbookConverter:
-    def __init__(self, *, image_mode: str = "import", mobi_backend: str = "auto", include_cover: bool = True, include_metadata: bool = True, footnote_mode: str = "native", max_stream_bytes: int = 100 * 1024 * 1024):
+    def __init__(self, *, source_image_mode: str = "import", mobi_backend: str = "auto", include_cover: bool = True, include_metadata: bool = True, footnote_mode: str = "native", max_stream_bytes: int = 100 * 1024 * 1024):
         self.options = EbookBackendOptions(
-            image_mode=image_mode,
+            source_image_mode=source_image_mode,
             mobi_backend=mobi_backend,
             include_cover=include_cover,
             include_metadata=include_metadata,
@@ -30,7 +30,7 @@ class EbookConverter:
 
     def convert(self, source: str | Path | BytesIO | BinaryIO, *, filename: str | None = None) -> EbookConversionResult:
         with self._materialize(source, filename) as path:
-            parsed = parse_book(path, image_mode=self.options.image_mode, mobi_backend=self.options.mobi_backend)
+            parsed = parse_book(path, image_mode=self.options.source_image_mode, mobi_backend=self.options.mobi_backend)
             warning_sink: list[str] = []
             options = self.options.model_copy(update={"parsed_book": parsed, "warning_sink": warning_sink})
             context = _BackendInput(path, hashlib.sha256(path.read_bytes()).hexdigest(), InputFormat.EPUB, filename or path.name)

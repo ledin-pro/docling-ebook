@@ -8,7 +8,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["source", "format", "title", "warnings"],
+        "required": ["source", "format", "title", "warnings", "images_mode", "image_occurrences", "unique_images", "completed_images", "attempts"],
         "properties": {
           "source": {"type": "string"},
           "output": {"type": "string"},
@@ -17,7 +17,14 @@
           "chapters": {"type": "integer", "minimum": 0},
           "warnings": {"type": "array", "items": {"type": "string"}},
           "conversion": {"type": ["object", "null"]},
-          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "images_mode": {"enum": ["skip", "referenced", "ocr"]},
+          "checkpoint": {"type": "string"},
+          "ocr_status": {"type": "string"},
+          "image_occurrences": {"type": "integer", "minimum": 0},
+          "unique_images": {"type": "integer", "minimum": 0},
+          "completed_images": {"type": "integer", "minimum": 0},
+          "attempts": {"type": "integer", "minimum": 0}
         },
         "additionalProperties": false
       }

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from io import BytesIO
 from pathlib import Path
+import hashlib
 from typing import Iterable
 
 from PIL import Image as PILImage
@@ -15,6 +16,7 @@ from docling_core.types.doc import (
     Formatting,
     GroupLabel,
     ImageRef,
+    PictureMeta,
     Script,
     TableCell as DoclingTableCell,
     TableData,
@@ -84,6 +86,7 @@ class DoclingMapper:
         self.include_cover = include_cover
         self.footnote_mode = footnote_mode
         self.warnings = list(book.warnings)
+        self._picture_occurrence_index = 0
         self.doc = DoclingDocument(
             name=book.metadata.get("title") or Path(filename).stem,
             origin=DocumentOrigin(
@@ -252,7 +255,33 @@ class DoclingMapper:
         except Exception as error:
             self.warnings.append(f"Could not decode image {image.source_id}: {error}")
             return
-        self.doc.add_picture(image=ref, parent=parent)
+        self._picture_occurrence_index += 1
+        asset_sha256 = hashlib.sha256(asset.data).hexdigest()
+        occurrence_payload = "\0".join(
+            (
+                str(self.binary_hash),
+                image.source_id,
+                asset_sha256,
+                image.role,
+                str(self._picture_occurrence_index),
+            )
+        )
+        occurrence_id = hashlib.sha256(occurrence_payload.encode("utf-8")).hexdigest()
+        metadata = PictureMeta(
+            **{
+                "pro_ledin_docling_ebook__picture": {
+                    "occurrence_id": occurrence_id,
+                    "occurrence_index": self._picture_occurrence_index,
+                    "asset_sha256": asset_sha256,
+                    "source_id": image.source_id,
+                    "filename": asset.filename,
+                    "media_type": asset.media_type,
+                    "role": image.role,
+                }
+            }
+        )
+        picture = self.doc.add_picture(image=ref, parent=parent)
+        picture.meta = metadata
         caption = image.alt or self._plain(image.caption)
         if caption:
             self.doc.add_text(label=DocItemLabel.CAPTION, text=caption, parent=parent)
