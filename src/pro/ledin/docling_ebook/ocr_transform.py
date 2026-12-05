@@ -30,6 +30,28 @@ OCR_META_KEY = "pro_ledin_docling_ebook__ocr"
 PICTURE_META_KEY = "pro_ledin_docling_ebook__picture"
 CHECKPOINT_SCHEMA_VERSION = 1
 
+# Windows cannot open a directory to fsync it, and a rename can be refused while
+# another process (antivirus, indexer, cloud sync) briefly holds the target.
+# POSIX keeps the full durability contract: file fsync, atomic replace, parent
+# directory fsync, with no swallowed errors.
+_RUNNING_ON_WINDOWS = os.name == "nt"
+WINDOWS_REPLACE_ATTEMPTS = 5
+WINDOWS_REPLACE_MAX_DELAY = 0.25
+
+_SYNCHRONIZE = 0x00100000
+_WAIT_TIMEOUT = 0x00000102
+_ERROR_ACCESS_DENIED = 5
+_MOVEFILE_REPLACE_EXISTING = 0x00000001
+_MOVEFILE_WRITE_THROUGH = 0x00000008
+# Sharing/lock violations Windows reports when another process briefly holds the
+# target: antivirus, Search indexer, OneDrive/Dropbox sync, or a backup agent.
+_RETRYABLE_WINDOWS_ERRORS = frozenset({5, 32, 33})
+_WINDOWS_ERROR_MESSAGES = {
+    5: "Access is denied",
+    32: "The process cannot access the file",
+    33: "The file is locked",
+}
+
 
 @dataclass(frozen=True)
 class OcrTransformResult:
@@ -356,14 +378,50 @@ def atomic_save_document(document: DoclingDocument, path: Path) -> None:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        directory_fd = os.open(path.parent, os.O_RDONLY)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
+        _replace_durably(temporary, path)
+        _fsync_directory(path.parent)
     finally:
+        _discard_temporary(temporary)
+
+
+def _discard_temporary(temporary: Path) -> None:
+    try:
         temporary.unlink(missing_ok=True)
+    except PermissionError:
+        if not _RUNNING_ON_WINDOWS:
+            raise
+        # A Windows scanner or indexer can hold the temp file briefly. Leaving a
+        # stray *.tmp file is harmless; failing here would mask the real error.
+
+
+def _replace_durably(temporary: Path, path: Path) -> None:
+    if not _RUNNING_ON_WINDOWS:
+        os.replace(temporary, path)
+        return
+    flags = _MOVEFILE_REPLACE_EXISTING | _MOVEFILE_WRITE_THROUGH
+    delay = WINDOWS_REPLACE_MAX_DELAY / 5
+    for attempt in range(1, WINDOWS_REPLACE_ATTEMPTS + 1):
+        try:
+            _move_file_ex(temporary, path, flags)
+            return
+        except PermissionError:
+            if attempt == WINDOWS_REPLACE_ATTEMPTS:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, WINDOWS_REPLACE_MAX_DELAY)
+
+
+def _fsync_directory(directory: Path) -> None:
+    if _RUNNING_ON_WINDOWS:
+        # Windows cannot open a directory to fsync it. The checkpoint bytes were
+        # already flushed before the atomic replace, so resume sees either the old
+        # or the new complete file; directory metadata durability is left to NTFS.
+        return
+    directory_fd = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
 
 
 @contextmanager
@@ -388,7 +446,17 @@ def checkpoint_lock(path: Path, lease_seconds: float) -> Iterator[None]:
     try:
         yield
     finally:
+        _release_lock(lock)
+
+
+def _release_lock(lock: Path) -> None:
+    try:
         lock.unlink(missing_ok=True)
+    except PermissionError:
+        if not _RUNNING_ON_WINDOWS:
+            raise
+        # The completion itself succeeded. A held lock file is reclaimed by the
+        # lease/pid staleness probe on the next run instead of failing the result.
 
 
 def _lock_is_stale(path: Path) -> bool:
@@ -400,6 +468,11 @@ def _lock_is_stale(path: Path) -> bool:
         return True
     if time.time() > expires:
         return True
+    if _RUNNING_ON_WINDOWS:
+        try:
+            return not _windows_process_is_alive(pid)
+        except OSError:
+            return False
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -407,3 +480,55 @@ def _lock_is_stale(path: Path) -> bool:
     except PermissionError:
         return False
     return False
+
+
+def _windows_process_is_alive(pid: int) -> bool:
+    # On Windows os.kill(pid, 0) is not a probe: any signal other than the two
+    # console events terminates the target process. Query the process handle
+    # with SYNCHRONIZE only, which grants no termination right.
+    if pid <= 0:
+        return False
+    kernel32 = _load_kernel32()
+    handle = kernel32.OpenProcess(_SYNCHRONIZE, False, pid)
+    if not handle:
+        # A process we may not inspect still exists; a dead PID reports invalid.
+        return _read_last_error() == _ERROR_ACCESS_DENIED
+    try:
+        return kernel32.WaitForSingleObject(handle, 0) == _WAIT_TIMEOUT
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _move_file_ex(source: Path, destination: Path, flags: int) -> None:
+    kernel32 = _load_kernel32()
+    if not kernel32.MoveFileExW(str(source), str(destination), flags):
+        raise _windows_error(destination)
+
+
+def _windows_error(destination: Path) -> OSError:
+    error = _read_last_error()
+    if error in _RETRYABLE_WINDOWS_ERRORS:
+        return PermissionError(error, _WINDOWS_ERROR_MESSAGES.get(error, "Access is denied"), str(destination))
+    return OSError(error, _WINDOWS_ERROR_MESSAGES.get(error, "Could not replace the file"), str(destination))
+
+
+def _load_kernel32():
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel32.WaitForSingleObject.restype = wintypes.DWORD
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    kernel32.MoveFileExW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD]
+    kernel32.MoveFileExW.restype = wintypes.BOOL
+    return kernel32
+
+
+def _read_last_error() -> int:
+    import ctypes
+
+    return ctypes.get_last_error()

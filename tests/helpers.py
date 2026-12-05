@@ -9,9 +9,9 @@ from pathlib import Path
 from PIL import Image
 
 
-def png_bytes() -> bytes:
+def png_bytes(color: str = "red") -> bytes:
     stream = io.BytesIO()
-    Image.new("RGB", (2, 2), "red").save(stream, format="PNG")
+    Image.new("RGB", (2, 2), color).save(stream, format="PNG")
     return stream.getvalue()
 
 
