@@ -585,3 +585,22 @@ def test_resume_after_a_real_crash_reclaims_lock_and_skips_durable_image(tmp_pat
     assert [request.filename for request in resumed.requests] == ["page-2.png", "page-3.png"]
     assert result.status == "completed" and result.completed_images == 3
     assert not checkpoint.with_suffix(".json.lock").exists()
+
+
+def test_wheel_acceptance_script_runs_on_this_platform(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    environment = dict(os.environ, PYTHONPATH=os.pathsep.join([str(root / "src"), str(root)]))
+    completed = subprocess.run(
+        [sys.executable, str(root / "scripts" / "windows_ocr_wheel_check.py"), str(tmp_path / "check")],
+        capture_output=True,
+        text=True,
+        env=environment,
+    )
+    assert completed.returncode == 0, completed.stderr
+    report = json.loads(completed.stdout)
+    assert report["first_run_requests"] == ["page-1.png"]
+    assert report["resume_requests"] == ["page-2.png", "page-3.png"]
+    assert report["status"] == "completed" and report["completed_images"] == 3
