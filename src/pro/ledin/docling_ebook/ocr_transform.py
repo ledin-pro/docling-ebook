@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import ntpath
 import os
 import tempfile
 import time
@@ -501,8 +502,25 @@ def _windows_process_is_alive(pid: int) -> bool:
 
 def _move_file_ex(source: Path, destination: Path, flags: int) -> None:
     kernel32 = _load_kernel32()
-    if not kernel32.MoveFileExW(str(source), str(destination), flags):
+    if not kernel32.MoveFileExW(
+        _windows_extended_path(str(source)),
+        _windows_extended_path(str(destination)),
+        flags,
+    ):
         raise _windows_error(destination)
+
+
+def _windows_extended_path(value: str) -> str:
+    # MoveFileExW stops at MAX_PATH (260) unless the path carries the extended
+    # prefix, while os.replace does not; checkpoint paths under deep output
+    # directories must keep working.
+    if value.startswith("\\\\?\\"):
+        return value
+    if value.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + value[2:]
+    if not ntpath.isabs(value):
+        value = ntpath.abspath(value)
+    return "\\\\?\\" + value
 
 
 def _windows_error(destination: Path) -> OSError:

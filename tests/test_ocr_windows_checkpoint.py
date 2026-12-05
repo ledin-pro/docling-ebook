@@ -292,6 +292,37 @@ def test_windows_rename_lock_violation_is_retried_then_reported(tmp_path: Path, 
     assert len(sleeps) == ocr_transform.WINDOWS_REPLACE_ATTEMPTS - 1
 
 
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        (r"C:\out\book.json.tmp", r"\\?\C:\out\book.json.tmp"),
+        (r"\\?\C:\out\book.json.tmp", r"\\?\C:\out\book.json.tmp"),
+        (r"\\server\share\book.json.tmp", r"\\?\UNC\server\share\book.json.tmp"),
+    ],
+)
+def test_windows_move_file_ex_uses_extended_length_paths(given: str, expected: str) -> None:
+    # MoveFileExW without the extended-length prefix is limited to MAX_PATH, while
+    # os.replace is not; keep long checkpoint paths working.
+    assert ocr_transform._windows_extended_path(given) == expected
+
+
+def test_windows_move_file_ex_passes_extended_paths(monkeypatch) -> None:
+    calls = {}
+
+    class FakeKernel32:
+        def MoveFileExW(self, source, destination, flags):
+            calls["source"] = source
+            calls["destination"] = destination
+            return 1
+
+    monkeypatch.setattr(ocr_transform, "_load_kernel32", lambda: FakeKernel32())
+    ocr_transform._move_file_ex(Path("a.tmp"), Path("a.json"), ocr_transform._MOVEFILE_WRITE_THROUGH)
+
+    assert calls["source"].startswith("\\\\?\\")
+    assert calls["destination"].startswith("\\\\?\\")
+    assert calls["source"].endswith("a.tmp") and calls["destination"].endswith("a.json")
+
+
 def test_windows_move_file_ex_uses_kernel32_write_through(tmp_path: Path, monkeypatch) -> None:
     calls = {}
 
@@ -307,7 +338,9 @@ def test_windows_move_file_ex_uses_kernel32_write_through(tmp_path: Path, monkey
     destination = tmp_path / "a.json"
 
     ocr_transform._move_file_ex(source, destination, ocr_transform._MOVEFILE_WRITE_THROUGH)
-    assert calls == {"source": str(source), "destination": str(destination), "flags": 8}
+    assert calls["source"] == ocr_transform._windows_extended_path(str(source))
+    assert calls["destination"] == ocr_transform._windows_extended_path(str(destination))
+    assert calls["flags"] == 8
 
 
 def test_windows_replace_retries_are_bounded_and_eventually_succeed(tmp_path: Path, monkeypatch) -> None:
