@@ -83,6 +83,24 @@ The default checkpoint is `./out/book.json`. Override it with
 `--ocr-checkpoint`; use `--restart-ocr` after changing the source, prompt, or
 callback configuration.
 
+Checkpoints are written to a temporary file, fsynced, and atomically replaced,
+so an interrupted run resumes with only the images that are not yet durable. On
+Windows the replace goes through `MoveFileExW` with write-through semantics
+instead of fsyncing the parent directory, which Windows does not allow, and
+brief sharing violations from antivirus, Search indexing, or cloud sync are
+retried a bounded number of times. Windows lock files also avoid
+`os.kill(pid, 0)`, which terminates the process it signals there.
+
+To verify the installed wheel end to end on a platform, run the acceptance
+script from a clean environment containing only the wheel:
+
+```bash
+python scripts/windows_ocr_wheel_check.py ./ocr-check
+```
+
+It interrupts after the first durable image and must report that resume
+recognized only the remaining images.
+
 Use a custom trusted callback factory without changing the package:
 
 ```bash
